@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Drop Hosting ส่วนตัว (Cloud)</title>
+  <script>
+    (function() {
+      const hash = window.location.hash;
+      if (hash && hash.startsWith('#run=')) {
+        try {
+          let b64 = hash.slice(5).split('&')[0].replace(/-/g, '+').replace(/_/g, '/');
+          while (b64.length % 4) b64 += '=';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const html = new TextDecoder().decode(bytes);
+          document.open();
+          document.write(html);
+          document.close();
+        } catch (e) {
+          alert('ลิงก์ไม่ถูกต้องหรือข้อมูลเสียหาย');
+        }
+      }
+    })();
+  </script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #f3f4f6; margin: 0; padding: 16px; display: flex; justify-content: center; }
+    .card { background: #fff; width: 100%; max-width: 440px; border-radius: 18px; padding: 20px; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+    h2 { text-align: center; margin: 0 0 14px; font-size: 22px; }
+    .status { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; padding: 12px; border-radius: 12px; text-align: center; font-size: 13px; margin-bottom: 16px; line-height: 1.5; }
+    .tabs { display: flex; border-bottom: 2px solid #e5e7eb; margin-bottom: 14px; }
+    .tab { flex: 1; text-align: center; padding: 10px; cursor: pointer; font-weight: bold; color: #6b7280; }
+    .tab.active { color: #2563eb; border-bottom: 3px solid #2563eb; }
+    input[type="text"], textarea, input[type="file"] { width: 100%; padding: 12px; border: 1px solid #d1d5db; border-radius: 10px; margin-bottom: 12px; font-size: 14px; }
+    textarea { height: 150px; resize: vertical; }
+    .btn-primary { width: 100%; background: #1d4ed8; color: #fff; border: none; padding: 14px; border-radius: 12px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .btn-primary:active { transform: scale(0.98); }
+    .list-title { font-weight: bold; margin: 22px 0 10px; font-size: 15px; }
+    .item { display: flex; align-items: center; justify-content: space-between; border: 1px solid #e5e7eb; padding: 10px; border-radius: 12px; margin-bottom: 8px; gap: 6px; }
+    .item-name { font-weight: bold; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+    .btn-sm { border: none; padding: 7px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; font-weight: bold; white-space: nowrap; }
+    .btn-view { background: #f3f4f6; color: #111; }
+    .btn-copy { background: #10b981; color: #fff; }
+    .btn-del { background: #ef4444; color: #fff; }
+  </style>
+</head>
+<body>
+<div class="card">
+  <h2>🚀 Drop Hosting ส่วนตัว</h2>
+  <div class="status">
+    🟢 <b>ระบบออนไลน์ 24 ชม. (Cloud Mode)</b><br>
+    สร้างลิงก์และคัดลอกส่งให้เพื่อนเปิดได้ทันที
+  </div>
+
+  <div class="tabs">
+    <div class="tab active" id="tabPaste" onclick="switchTab('paste')">วางโค้ด (Paste)</div>
+    <div class="tab" id="tabUpload" onclick="switchTab('upload')">อัปโหลดไฟล์ (.html)</div>
+  </div>
+
+  <input type="text" id="slug" placeholder="ตั้งชื่อโปรเจกต์ (เช่น my-shop)">
+
+  <div id="pasteArea">
+    <textarea id="code" placeholder="วางโค้ด HTML / CSS / JS ที่นี่..."></textarea>
+  </div>
+  <div id="uploadArea" style="display:none;">
+    <input type="file" id="htmlfile" accept=".html">
+  </div>
+
+  <button class="btn-primary" onclick="deploy()">สร้างและรันเว็บไซต์ทันที</button>
+
+  <div class="list-title">📁 เว็บไซต์ที่สร้างไว้ (<span id="count">0</span>)</div>
+  <div id="siteList"></div>
+</div>
+
+<script>
+  let mode = 'paste';
+  let sites = JSON.parse(localStorage.getItem('cloud_drop_sites') || '[]');
+
+  function switchTab(m) {
+    mode = m;
+    document.getElementById('tabPaste').classList.toggle('active', m === 'paste');
+    document.getElementById('tabUpload').classList.toggle('active', m === 'upload');
+    document.getElementById('pasteArea').style.display = m === 'paste' ? 'block' : 'none';
+    document.getElementById('uploadArea').style.display = m === 'upload' ? 'block' : 'none';
+  }
+
+  function encodeHTML(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function render() {
+    document.getElementById('count').innerText = sites.length;
+    document.getElementById('siteList').innerHTML = sites.map((s, i) => `
+      <div class="item">
+        <span class="item-name">🌐 ${s.name}</span>
+        <button class="btn-sm btn-view" onclick="openSite(${i})">เปิดดู</button>
+        <button class="btn-sm btn-copy" onclick="copyLink(${i})">คัดลอกส่งเพื่อน</button>
+        <button class="btn-sm btn-del" onclick="delSite(${i})">ลบ</button>
+      </div>
+    `).join('');
+  }
+
+  function saveSite(name, htmlCode) {
+    const encoded = encodeHTML(htmlCode);
+    const baseUrl = window.location.origin + window.location.pathname;
+    const shareUrl = `${baseUrl}#run=${encoded}`;
+    sites.unshift({ name: name || 'website-' + (sites.length + 1), url: shareUrl });
+    localStorage.setItem('cloud_drop_sites', JSON.stringify(sites));
+    document.getElementById('slug').value = '';
+    document.getElementById('code').value = '';
+    render();
+  }
+
+  function deploy() {
+    const name = document.getElementById('slug').value.trim();
+    if (mode === 'paste') {
+      const code = document.getElementById('code').value;
+      if (!code) return alert('กรุณาวางโค้ดก่อนครับ');
+      saveSite(name, code);
+    } else {
+      const file = document.getElementById('htmlfile').files[0];
+      if (!file) return alert('กรุณาเลือกไฟล์ .html ก่อนครับ');
+      const reader = new FileReader();
+      reader.onload = (e) => saveSite(name || file.name.replace('.html', ''), e.target.result);
+      reader.readAsText(file);
+    }
+  }
+
+  function openSite(i) {
+    window.open(sites[i].url, '_blank');
+  }
+
+  function copyLink(i) {
+    navigator.clipboard.writeText(sites[i].url);
+    alert('คัดลอกลิงก์ส่งเพื่อนเรียบร้อยแล้ว!');
+  }
+
+  function delSite(i) {
+    sites.splice(i, 1);
+    localStorage.setItem('cloud_drop_sites', JSON.stringify(sites));
+    render();
+  }
+
+  render();
+</script>
+</body>
+</html>
